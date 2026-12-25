@@ -152,7 +152,7 @@ const SCRIPT = `
     at.start();
     try {
       const r = expect(await call("/api/nut-fact", { headers: { Authorization: "Bearer " + key } }), 200);
-      left = Number(r.res.headers.get("X-Ecash-Balance")); spent += price;
+      left = Number(r.res.headers.get("X-Ecash-Balance")); spent = given - fee - left; // the key may have been used elsewhere too
       at.done(["GET /api/nut-fact", "Authorization: Bearer " + cut(key, 14), "200 OK, " + left + " sats left, no call to the mint"], r.ms);
       show(r.body); paint(); buttons(true);
       $("sr").textContent = "Paid again. " + left + " sats left.";
@@ -166,11 +166,26 @@ const SCRIPT = `
       const r = expect(await call("/ecash/refund", { method: "POST", headers: { Authorization: "Bearer " + key } }), 200);
       at.done(["POST /ecash/refund", "A fresh token worth " + r.body.amount_sats + " sats", cut(r.body.token, 44)], r.ms);
       const back = r.body.amount_sats;
-      fee += left - back; left = back;
+      spent = given - fee - back - r.body.fee_sats; fee += r.body.fee_sats; left = back;
       paint(back + " back in your hands, " + spent + " paid to the API, " + fee + " in fees to the mint");
       buttons(false);
       $("sr").textContent = back + " sats refunded.";
-    } catch (e) { at.fail(e.message); $("sr").textContent = e.message; }
+    } catch (e) {
+      // The outcome may be unknown (the mint dropped out): ask the server what the key holds now.
+      const before = left;
+      const now = await call("/ecash/balance", { headers: { Authorization: "Bearer " + key } }).catch(() => null);
+      let msg = e.message;
+      if (now && now.res.status === 200) {
+        left = now.body.balance_sats;
+        if (left < price && before > left) {
+          msg = "The refund did not finish: " + (before - left) + " sats are on hold. If it did not go through, a recovery job puts them back on your key, usually within half an hour.";
+          paint(left + " free, " + (before - left) + " on hold, " + spent + " paid to the API, " + fee + " swap fee to the mint");
+        } else { spent = given - fee - left; paint(); }
+        buttons(true);
+        if (before > left) $("agent").hidden = false; // keeps the key on screen
+      }
+      at.fail(msg); $("sr").textContent = msg;
+    }
   }));
 
   reset();
