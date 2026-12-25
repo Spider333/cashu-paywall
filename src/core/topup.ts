@@ -235,7 +235,7 @@ function pendingError(created: EcashKey | undefined, kid: string): PaywallError 
     details: {
       key: created,
       kid,
-      warning: "Save this key now; it is shown once. Your credit lands on it within 15 minutes.",
+      warning: "Save this key now; it is shown once. Your credit lands on it, usually within 30 minutes.",
     },
   });
 }

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.3 (25 Dec 2026)
 
+- Fix: messages for a payment or refund with an unknown outcome promised it would settle within 15 minutes. The recovery job runs every 10 minutes and picks up operations older than 15, so they now say "usually within 30 minutes".
 - Demo: `GET /` shows browsers a page that pays for one call with test sats and shows each request. Other clients still get the JSON index. `POST /demo/token` hands out the test sats (testnut only, rate limited).
 - README: a comparison with other projects replaces the claim that there are none.
 

@@ -42,7 +42,7 @@ const TABLE: Record<PaywallErrorCode, [number, boolean, string]> = {
   ECASH_PENDING: [
     503,
     true,
-    "Received; the outcome is not final yet. It settles within 15 minutes, retry with the same token or check your balance.",
+    "Received; the outcome is not final yet. It usually settles within 30 minutes: retry with the same token or check your balance.",
   ],
   ECASH_POT_FULL: [503, true, "This server holds as much ecash as it is allowed to. Try again after its next payout."],
 };
