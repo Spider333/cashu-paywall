@@ -48,13 +48,17 @@ const SCRIPT = `
   const $ = (id) => document.getElementById(id);
   const price = Number(document.body.dataset.price), given = Number(document.body.dataset.given);
   const cut = (s, n) => (s.length > n ? s.slice(0, n) + "\\u2026" : s);
-  let key = null, spent = 0, fee = 0, left = 0;
+  let key = null, spent = 0, fee = 0, left = 0; // spent and fee: by this page only; left: always from the server
 
   const dots = [];
   for (let i = 0; i < given; i++) dots.push($("sats").appendChild(document.createElement("i")));
+  let unsure = false, back = false;
   const paint = (text) => {
     dots.forEach((d, i) => (d.className = i < left ? "yours" : i < left + spent ? "api" : i < left + spent + fee ? "fee" : ""));
-    $("legend").textContent = text || left + " left, " + spent + " paid to the API, " + fee + " swap fee to the mint";
+    // The key works outside this page too, so the rest is named, not guessed at.
+    const other = given - left - spent - fee;
+    const rest = other > 0 ? ", " + other + (unsure ? " unaccounted for" : " used elsewhere") : other < 0 ? ", " + -other + " added elsewhere" : "";
+    $("legend").textContent = text || left + (back ? " back in your hands, " : " left, ") + spent + " paid to the API, " + fee + " in fees to the mint" + rest;
   };
 
   const row = (title, idle) => {
@@ -82,11 +86,14 @@ const SCRIPT = `
     const body = await res.json().catch(() => ({}));
     return { res, body, ms: Math.round(performance.now() - t0) };
   };
-  const expect = (r, status) => { if (r.res.status !== status) throw new Error(r.body.error || "The server answered " + r.res.status + "."); return r; };
+  const expect = (r, status) => {
+    if (r.res.status !== status) throw Object.assign(new Error(r.body.error || "The server answered " + r.res.status + "."), { code: r.body.code });
+    return r;
+  };
 
   let rows;
   const reset = () => {
-    key = null; spent = fee = left = 0;
+    key = null; spent = fee = left = 0; unsure = back = false;
     $("steps").textContent = "";
     rows = [
       row("Ask without paying", "The server names its price."),
@@ -152,7 +159,7 @@ const SCRIPT = `
     at.start();
     try {
       const r = expect(await call("/api/nut-fact", { headers: { Authorization: "Bearer " + key } }), 200);
-      left = Number(r.res.headers.get("X-Ecash-Balance")); spent = given - fee - left; // the key may have been used elsewhere too
+      left = Number(r.res.headers.get("X-Ecash-Balance")); spent += price;
       at.done(["GET /api/nut-fact", "Authorization: Bearer " + cut(key, 14), "200 OK, " + left + " sats left, no call to the mint"], r.ms);
       show(r.body); paint(); buttons(true);
       $("sr").textContent = "Paid again. " + left + " sats left.";
@@ -165,25 +172,23 @@ const SCRIPT = `
     try {
       const r = expect(await call("/ecash/refund", { method: "POST", headers: { Authorization: "Bearer " + key } }), 200);
       at.done(["POST /ecash/refund", "A fresh token worth " + r.body.amount_sats + " sats", cut(r.body.token, 44)], r.ms);
-      const back = r.body.amount_sats;
-      spent = given - fee - back - r.body.fee_sats; fee += r.body.fee_sats; left = back;
-      paint(back + " back in your hands, " + spent + " paid to the API, " + fee + " in fees to the mint");
+      left = r.body.amount_sats; fee += r.body.fee_sats; back = true; unsure = false;
+      paint();
       buttons(false);
-      $("sr").textContent = back + " sats refunded.";
+      $("sr").textContent = left + " sats refunded.";
     } catch (e) {
-      // The outcome may be unknown (the mint dropped out): ask the server what the key holds now.
-      const before = left;
-      const now = await call("/ecash/balance", { headers: { Authorization: "Bearer " + key } }).catch(() => null);
       let msg = e.message;
-      if (now && now.res.status === 200) {
-        left = now.body.balance_sats;
-        if (left < price && before > left) {
-          msg = "The refund did not finish: " + (before - left) + " sats are on hold. If it did not go through, a recovery job puts them back on your key, usually within half an hour.";
-          paint(left + " free, " + (before - left) + " on hold, " + spent + " paid to the API, " + fee + " swap fee to the mint");
-        } else { spent = given - fee - left; paint(); }
-        buttons(true);
-        if (before > left) $("agent").hidden = false; // keeps the key on screen
+      const now = await call("/ecash/balance", { headers: { Authorization: "Bearer " + key } }).catch(() => null);
+      if (e.code === "ECASH_NOTHING_TO_REFUND") {
+        if (!unsure) msg = "Nothing to refund: this key is empty. It was spent or refunded elsewhere.";
+      } else if (!now || now.res.status !== 200 || now.body.balance_sats < left) {
+        // The reply may be lost, or the mint may have dropped out halfway. The page cannot tell which.
+        unsure = true;
+        msg += " The outcome of this refund is unknown. If it did not go through, a recovery job puts the sats back on your key, usually within half an hour.";
       }
+      if (now && now.res.status === 200) left = now.body.balance_sats;
+      paint(); buttons(true);
+      if (unsure) $("agent").hidden = false; // keeps the key on screen
       at.fail(msg); $("sr").textContent = msg;
     }
   }));
