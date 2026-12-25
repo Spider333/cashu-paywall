@@ -1,4 +1,4 @@
-// Cron live against testnut: T-MELT-1, T-MELT-3, T-REC-1..3.
+// Cron live against testnut: T-MELT-1, T-MELT-3, T-REC-1..5.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:test";
 import { CheckStateEnum, MintQuoteState } from "@cashu/cashu-ts";
@@ -219,6 +219,88 @@ describe("recovery", () => {
     const ref = await later.refund(top.key!);
     expect(ref.amountSats).toBe(B - ref.feeSats);
     expect(await claim(ref.token)).toBeGreaterThan(0);
+  });
+
+  /** The mint answers everything except the first `n` NUT-09 restores, which fail like a dropped connection. */
+  function restoreFails(n: number, inner: typeof fetch = (i, init) => fetch(i, init)) {
+    const seen = { failed: 0, passed: 0 };
+    const f: typeof fetch = async (input, init) => {
+      if (String(input instanceof Request ? input.url : input).endsWith("/v1/restore")) {
+        if (seen.failed < n) {
+          seen.failed++;
+          throw new TypeError("fetch failed");
+        }
+        seen.passed++;
+      }
+      return inner(input, init);
+    };
+    return { fetch: f, seen };
+  }
+
+  const held = async () =>
+    (await db()
+      .prepare("SELECT COALESCE(SUM(amount),0) AS s FROM ecash_proofs WHERE state = 'unspent'")
+      .first<{ s: number }>())!.s;
+
+  it("T-REC-4: the mint drops out while a refund is recovered -> the next run still restores the proofs", async () => {
+    const top = await makePaywall(db()).topupWithToken(await faucet.token(89));
+    expect((await makePaywall(db()).debit(top.key!, 10)).ok).toBe(true);
+    const B = top.balanceSats - 10;
+    const pwCrash = makePaywall(db(), { testHooks: { afterSwap: crash } });
+    await expect(pwCrash.refund(top.key!)).rejects.toThrow(/simulated crash/);
+
+    const flaky = restoreFails(1);
+    const cron = { cron: "*/10 * * * *", scheduledTime: Date.now() };
+    const first = await makePaywall(db(), { now: LATER, fetch: flaky.fetch }).scheduled(cron);
+    expect(flaky.seen).toEqual({ failed: 1, passed: 0 }); // the outage really hit the restore
+    expect(first.recovered).toBe(0);
+    expect((await keyRow(db(), top.key!))!.balance).toBe(0); // nothing is given back before the pot is whole
+
+    const muchLater = makePaywall(db(), { now: () => LATER() + 16 * 60 * 1000, fetch: flaky.fetch });
+    const second = await muchLater.scheduled(cron);
+    expect(flaky.seen.passed).toBe(1);
+    expect(second.recovered).toBe(1);
+    expect(second.invariantOk).toBe(true);
+    expect((await keyRow(db(), top.key!))!.balance).toBe(B);
+    expect(await held()).toBeGreaterThanOrEqual(B);
+    const { potMatchesMint } = await import("./faucet");
+    const { openRows } = await import("../helpers");
+    expect(await potMatchesMint(db(), openRows)).toBe(await held());
+    const ref = await muchLater.refund(top.key!);
+    expect(await claim(ref.token)).toBeGreaterThan(0);
+  });
+
+  it("T-REC-5: the mint drops out while a paid melt is recovered -> the next run still restores keep and change", async () => {
+    const stub = lnurlStub();
+    let lost = 0;
+    // The melt goes through, but its reply never arrives.
+    const replyLost: typeof fetch = async (input, init) => {
+      const res = await stub.fetch(input, init);
+      if (String(input instanceof Request ? input.url : input).endsWith("/v1/melt/bolt11")) {
+        lost++;
+        throw new TypeError("fetch failed");
+      }
+      return res;
+    };
+    const melt = { lightningAddress: "demo@ln.example", minSats: 2000, keepSats: 500 };
+    const top = await makePaywall(db()).topupWithToken(await faucet.token(3002));
+    expect((await makePaywall(db()).debit(top.key!, top.balanceSats)).ok).toBe(true);
+    expect((await makePaywall(db(), { fetch: replyLost, melt }).scheduled(DAILY)).melted).toEqual([]);
+    expect(lost).toBe(1);
+
+    const flaky = restoreFails(1, stub.fetch);
+    const cron = { cron: "*/10 * * * *", scheduledTime: Date.now() };
+    expect((await makePaywall(db(), { now: LATER, fetch: flaky.fetch }).scheduled(cron)).recovered).toBe(0);
+    expect(flaky.seen).toEqual({ failed: 1, passed: 0 });
+    const later = makePaywall(db(), { now: () => LATER() + 16 * 60 * 1000, fetch: flaky.fetch });
+    expect((await later.scheduled(cron)).recovered).toBe(1);
+    const op = await db()
+      .prepare("SELECT status, amount FROM ecash_ops WHERE kind = 'melt'")
+      .first<{ status: string; amount: number }>();
+    expect(op!.status).toBe("done");
+    // Only the melted amount and a few sats of fees left the pot.
+    expect(await held()).toBeLessThanOrEqual(top.creditedSats - op!.amount);
+    expect(await held()).toBeGreaterThan(top.creditedSats - op!.amount - 20);
   });
 
   it("T-CTR-1: NUT-13 counters gone backwards (D1 restored from a backup) -> skip ahead and retry, no money lost", async () => {

@@ -226,16 +226,23 @@ export async function releaseProofs(ctx: Ctx, opId: string): Promise<void> {
 /**
  * Settles an op's reserved inputs by what the mint says (NUT-07): SPENT ones become spent, UNSPENT ones go back to the
  * pot. Returns null while any is PENDING at the mint (try again later).
+ * `anySpent` also counts inputs an earlier run already marked spent: if that run then failed to restore the op's
+ * outputs, the next one must restore them too, not take the op for one that never reached the mint.
  */
 export async function settleReservedByState(
   ctx: Ctx,
   opId: string,
   wallet: { checkProofsStates(p: Proof[]): Promise<Array<{ state: string }>> },
 ): Promise<{ anySpent: boolean } | null> {
-  const rows = (
-    await ctx.db.prepare("SELECT * FROM ecash_proofs WHERE op_id = ? AND state = 'reserved'").bind(opId).all<ProofRow>()
+  const inputs = (
+    await ctx.db
+      .prepare("SELECT * FROM ecash_proofs WHERE op_id = ? AND state IN ('reserved', 'spent')")
+      .bind(opId)
+      .all<ProofRow>()
   ).results;
-  if (rows.length === 0) return { anySpent: false };
+  const rows = inputs.filter((r) => r.state === "reserved");
+  const spentBefore = rows.length < inputs.length;
+  if (rows.length === 0) return { anySpent: spentBefore };
   const states = await wallet.checkProofsStates(await openProofs(ctx, rows));
   if (states.some((s) => s.state === "PENDING")) return null;
   const now = ctx.now();
@@ -253,7 +260,7 @@ export async function settleReservedByState(
           .bind(r.y, now, opId),
   );
   await ctx.db.batch(stmts);
-  return { anySpent: states.some((s) => s.state === "SPENT") };
+  return { anySpent: spentBefore || states.some((s) => s.state === "SPENT") };
 }
 
 /**
