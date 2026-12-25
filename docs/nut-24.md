@@ -44,7 +44,7 @@ NUT-24 says "Wallets MUST support both formats", but the README lists `creqB` su
 | 403 | `ECASH_KEY_FROZEN` | the operator froze the key | not covered |
 | 429 | `ECASH_RATE_LIMITED` | rate limited, with `Retry-After: 60` | not covered |
 | 503 | `ECASH_MINT_UNAVAILABLE` | mint unreachable before the swap; the token was not spent. `Retry-After: 30` | not covered |
-| 503 | `ECASH_PENDING` | swap outcome unknown; settles within 15 minutes. `Retry-After: 30` | not covered |
+| 503 | `ECASH_PENDING` | swap outcome unknown; usually settles within 30 minutes. `Retry-After: 30` | not covered |
 | 503 | `ECASH_POT_FULL` | the custody cap is reached until the next melt. `Retry-After: 30` | not covered |
 | 500 | `ECASH_INTERNAL` | a bug, or the protected handler threw (the debit is credited back) | not covered |
 

@@ -144,7 +144,8 @@ async function runRefundSwap(
     }
     ctx.log.warn("ecash_refund_pending", { kid: r.kid, op_id: r.opId, ...errorFields(e) });
     throw new PaywallError("ECASH_PENDING", {
-      message: "The refund's outcome is unknown. If it did not go through, your balance comes back within 15 minutes.",
+      message:
+        "The refund's outcome is unknown. If it did not go through, your balance comes back, usually within 30 minutes.",
     });
   }
   await ctx.hooks.afterSwap?.("refund");
