@@ -3,7 +3,9 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { PaywallError, errorBody, type EcashKey, type Paywall } from "cashu-paywall";
 import { findFact } from "./facts";
+import { faucet, faucetEnabled } from "./faucet";
 import { buildServer } from "./mcp";
+import { demoPage } from "./page";
 import { getPaywall, priceOf, type Env } from "./paywall";
 
 const REPO = "https://github.com/Spider333/cashu-paywall";
@@ -19,6 +21,7 @@ function indexJson(env: Env, paywall: Paywall) {
       "GET /api/nut-fact?nut=24": `${priceOf(env)} sats over NUT-24 (HTTP 402 + X-Cashu)`,
       "POST /mcp":
         "MCP over Streamable HTTP. Authorization: Bearer eck_… (or pay with an X-Cashu header). Tools: nut_fact, echo (paid), ecash_topup, ecash_balance, ecash_refund (free)",
+      "POST /demo/token": "20 free test sats, for trying the demo",
       "GET /ecash": "Top-up page (Lightning or a pasted Cashu token)",
       "GET /ecash/info": "Accepted mints, price, limits",
     },
@@ -98,7 +101,14 @@ export default {
     const url = new URL(request.url);
     const price = priceOf(env);
 
-    if (url.pathname === "/" && request.method === "GET") return Response.json(indexJson(env, paywall));
+    if (url.pathname === "/" && request.method === "GET") {
+      // Browsers get the demo page, everything else (curl, agents) the JSON index. The page needs the test faucet.
+      const wantsHtml = request.headers.get("Accept")?.includes("text/html") ?? false;
+      if (wantsHtml && faucetEnabled(paywall.mints)) return demoPage(url.origin, price);
+      return Response.json(indexJson(env, paywall), { headers: { Vary: "Accept" } });
+    }
+
+    if (url.pathname === "/demo/token") return faucet(request, env, paywall.mints);
 
     if (url.pathname === "/api/nut-fact" && request.method === "GET") {
       const fact = findFact(url.searchParams.get("nut")); // checked before any payment is asked
