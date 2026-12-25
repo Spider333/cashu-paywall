@@ -10,11 +10,19 @@ Charge per call in [Cashu](https://cashu.space) ecash, on Cloudflare Workers and
 - **MCP.** `cashu-paywall/mcp` prices your tools and adds `ecash_topup`, `ecash_balance` and `ecash_refund`, so an agent can pay with no account.
 - **Lightning and refunds.** A top-up page at `/ecash` (Lightning invoice or pasted token), refunds as a fresh token, and an optional daily melt of earnings to your Lightning address.
 
-**Why.** NUT-24 defines HTTP 402 for Cashu, but the NUTs README lists no wallet and no mint that implements it (checked 6 Nov 2026), and we know of no other server library for it. MCP servers had no way to take ecash either. This is a server-side NUT-24 implementation, with an MCP adapter on top.
+**Why.** NUT-24 defines HTTP 402 for Cashu, but the NUTs README lists no wallet and no mint that implements it (checked 25 Dec 2026), so most of the work so far is on the server side, here and in a few other projects.
+
+**Alternatives.** Pick what fits your stack (checked 25 Dec 2026, from each project's README):
+
+- [toll-booth](https://github.com/forgesworn/toll-booth) covers more ground: Lightning (L402), Cashu with NUT-24 and x402, on Express, Hono, Deno, Bun and Workers.
+- [express-cashu](https://github.com/jbsdx/express-cashu) is NUT-24 middleware for Express.
+- [McpPaywall](https://github.com/slekrem/McpPaywall) charges for MCP servers in Cashu, on ASP.NET Core.
+
+cashu-paywall is narrower: Cashu only, on Workers and D1. The effort goes into not losing money. Each mint call is recorded before it is made, a recovery job settles what a crash or a mint outage leaves open, overpayment stays as credit, and unused credit can be refunded.
 
 **Install.** `npm install cashu-paywall`. The MCP adapter also needs `@modelcontextprotocol/sdk` and `zod`.
 
-**Live demo.** [cashu-paywall-demo.cclevel.workers.dev](https://cashu-paywall-demo.cclevel.workers.dev) runs the [demo Worker](examples/demo-worker) on testnut, so it takes test sats only. `curl -si "https://cashu-paywall-demo.cclevel.workers.dev/api/nut-fact?nut=24"` shows the 402, [/ecash](https://cashu-paywall-demo.cclevel.workers.dev/ecash) is the top-up page, and from a clone `npm run demo:check -- https://cashu-paywall-demo.cclevel.workers.dev` runs the 14 checks against it.
+**Live demo.** Open [cashu-paywall-demo.cclevel.workers.dev](https://cashu-paywall-demo.cclevel.workers.dev) and press the button to watch your browser pay for one API call. It runs the [demo Worker](examples/demo-worker) on testnut, so it takes test sats only. `curl -si "https://cashu-paywall-demo.cclevel.workers.dev/api/nut-fact?nut=24"` shows the 402, [/ecash](https://cashu-paywall-demo.cclevel.workers.dev/ecash) is the top-up page, and from a clone `npm run demo:check -- https://cashu-paywall-demo.cclevel.workers.dev` runs the 14 checks against it.
 
 > **Status: 0.1.2 on [npm](https://www.npmjs.com/package/cashu-paywall), unaudited.** Tested only against `testnut.cashu.space`, a test mint whose Lightning is fake. Use a test mint first. Read [docs/security.md](docs/security.md) before you point it at a mint with real sats.
 

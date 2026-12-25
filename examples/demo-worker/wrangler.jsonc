@@ -25,7 +25,8 @@
     "ECASH_PUBLIC_URL": "http://localhost:8787",
     "ECASH_MELT_MIN_SATS": "2000",
     "ECASH_MAX_BALANCE_SATS": "5000",
-    "ECASH_MAX_TOTAL_HELD_SATS": "20000",
+    // High on purpose: these are test sats, and every visitor to the demo page leaves a few behind.
+    "ECASH_MAX_TOTAL_HELD_SATS": "1000000",
     // ECASH_MELT_LN_ADDRESS is NOT set on purpose: melting stays off until the operator names an address.
   },
   // Secrets (never in this file): ECASH_KEY_PEPPER, ECASH_PROOF_KEY, ECASH_WALLET_SEED.

@@ -4,7 +4,8 @@ A small Cloudflare Worker that sells "nut facts" (one line per Cashu NUT spec) f
 
 | Route | Price | What it does |
 |---|---|---|
-| `GET /` | free | JSON index: price, accepted mints, routes |
+| `GET /` | free | in a browser, a page that pays for one call and shows each request. Otherwise a JSON index: price, accepted mints, routes |
+| `POST /demo/token` | free | 20 test sats for that page. Rate limited, and only when the testnut mint is accepted |
 | `GET /api/nut-fact?nut=24` | 5 sats over NUT-24 | one fact as JSON. No `nut` gives a random one. A NUT not in the list is a `400` before any payment |
 | `/ecash/*` | free | the library's top-up page, top-up, balance, refund, keys, info |
 | `POST /mcp` | per tool | MCP over Streamable HTTP, stateless. `Authorization: Bearer eck_…` or `X-Cashu: cashuB…` |

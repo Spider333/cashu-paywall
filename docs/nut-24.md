@@ -66,7 +66,7 @@ Every error has the same JSON body: `{ "error", "code", "retryable", "payment_re
 
 - **cashu-ts** decodes both encodings and makes the tokens in every test here. It is the only wallet code this project has run.
 - **Wallets with NUT-18:** a user can decode the `creqA` from a 402 (the page at `GET /ecash` also shows it as a QR code), make a token for that amount from one of the listed mints, and send it. The README lists cashu-ts, Cashu.me, cdk, Minibits and Sovran. We have not tested any wallet app against this server.
-- **NUT-24 clients:** the README table lists no wallet and no mint for NUT-24 as of 6 Nov 2026. A client that pays automatically today has to be written; [`scripts/demo-check.mjs`](../scripts/demo-check.mjs) shows the 402 → token → retry loop in about 20 lines with cashu-ts.
+- **NUT-24 clients:** the README table lists no wallet and no mint for NUT-24 as of 25 Dec 2026. [402-mcp](https://github.com/forgesworn/402-mcp) says it pays Cashu-priced APIs; we have not tested it against this server. [`scripts/demo-check.mjs`](../scripts/demo-check.mjs) shows the 402 → token → retry loop in about 20 lines with cashu-ts.
 - **Agents over MCP** don't use the 402. They call the `ecash_topup` tool, or connect to `/mcp` with an `X-Cashu` header, which the demo accepts in the same way.
 
 ## Spec questions

@@ -1,8 +1,9 @@
-// Demo Worker tests (T-DEMO-1..4, T-MCP-5, bearer and JSON-RPC edge cases). Live against testnut (test sats).
+// Demo Worker tests (T-DEMO-1..5, T-MCP-5, bearer and JSON-RPC edge cases). Live against testnut (test sats).
 import { beforeAll, describe, expect, it } from "vitest";
 import { SELF, env } from "cloudflare:test";
 import { decodePaymentRequest } from "@cashu/cashu-ts";
 import { Faucet } from "../../../test/testnut/faucet";
+import { faucet as faucetHandler } from "../src/faucet";
 
 const faucet = new Faucet();
 beforeAll(async () => {
@@ -208,5 +209,51 @@ describe("index and 404", () => {
     expect(j.note).toMatch(/[Tt]est sats/);
     expect(j.accepted_mints).toEqual(["https://testnut.cashu.space"]);
     expect((await SELF.fetch(`${BASE}/nope`)).status).toBe(404);
+  });
+});
+
+describe("T-DEMO-5 the demo page and its test sats", () => {
+  it("browsers get HTML with a CSP; other clients still get the JSON index", async () => {
+    const page = await SELF.fetch(`${BASE}/`, { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } });
+    expect(page.headers.get("Content-Type")).toMatch(/^text\/html/);
+    expect(page.headers.get("Content-Security-Policy")).toMatch(/default-src 'none'; script-src 'nonce-/);
+    const nonce = /script-src 'nonce-([^']+)'/.exec(page.headers.get("Content-Security-Policy")!)![1]!;
+    expect((await page.text()).split(`nonce="${nonce}"`).length).toBe(3); // the style and the script
+    for (const headers of [{}, { Accept: "*/*" }, { Accept: "application/json" }] as Record<string, string>[]) {
+      const index = await SELF.fetch(`${BASE}/`, { headers });
+      expect(((await index.json()) as any).price_sats).toBe(5);
+      expect(index.headers.get("Vary")).toBe("Accept");
+    }
+  });
+
+  it("the faucet's token pays for a call, the key pays for the next, and the rest is refunded", async () => {
+    const got = await SELF.fetch(`${BASE}/demo/token`, { method: "POST" });
+    expect(got.status).toBe(200);
+    const { token, amount_sats } = (await got.json()) as any;
+    expect(amount_sats).toBe(20);
+    const paid = await SELF.fetch(`${BASE}/api/nut-fact`, { headers: { "X-Cashu": token } });
+    expect(paid.status).toBe(200);
+    const left = Number(paid.headers.get("X-Ecash-Balance"));
+    expect(left).toBe(20 - faucet.feeFor(token) - 5);
+    const key = paid.headers.get("X-Ecash-Key")!;
+    const next = await SELF.fetch(`${BASE}/api/nut-fact`, { headers: bearer(key) });
+    expect(Number(next.headers.get("X-Ecash-Balance"))).toBe(left - 5);
+    const back = await SELF.fetch(`${BASE}/ecash/refund`, { method: "POST", headers: bearer(key) });
+    expect(((await back.json()) as any).amount_sats).toBeGreaterThan(0);
+  });
+
+  it("refuses GET, a limited caller and a server without testnut", async () => {
+    expect((await SELF.fetch(`${BASE}/demo/token`)).status).toBe(405);
+    const post = () =>
+      new Request(`${BASE}/demo/token`, { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.7" } });
+    const keys: string[] = [];
+    const limited = {
+      ...env,
+      ECASH_RL: { limit: async (o: { key: string }) => (keys.push(o.key), { success: false }) },
+    };
+    expect((await faucetHandler(post(), limited as any, ["https://testnut.cashu.space"])).status).toBe(429);
+    expect(keys.length).toBe(1);
+    expect(keys[0]).not.toContain("192.0.2.7");
+    expect((await faucetHandler(post(), env as any, ["https://mint.example"])).status).toBe(404);
   });
 });
