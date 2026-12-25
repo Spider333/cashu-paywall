@@ -184,7 +184,7 @@ const SCRIPT = `
       } else if (!now || now.res.status !== 200 || now.body.balance_sats < left) {
         // The reply may be lost, or the mint may have dropped out halfway. The page cannot tell which.
         unsure = true;
-        msg += " The outcome of this refund is unknown. If it did not go through, a recovery job puts the sats back on your key, usually within half an hour.";
+        msg = "The outcome of this refund is unknown. If it did not go through, a recovery job puts the sats back on your key, usually within half an hour.";
       }
       if (now && now.res.status === 200) left = now.body.balance_sats;
       paint(); buttons(true);
