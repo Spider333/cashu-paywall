@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix: recovery of a crashed refund or melt could lose track of ecash. If the mint became unreachable after the job had marked the inputs spent but before it had restored the outputs, the next run closed the op without restoring them. For a refund, the key got its balance back while the pot stayed short (`invariantOk: false`, and refunds failing with `ECASH_INTERNAL`). The next run now restores the outputs first (T-REC-4, T-REC-5). An op that 0.1.0 or 0.1.1 already closed this way is not repaired: its outputs can still be rebuilt from `walletSeed` and the op's counter range.
+
 ## 0.1.1 (17 Nov 2026)
 
 Documentation only, no code changes: install instructions, a link to the live demo and a tidier README.
